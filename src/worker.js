@@ -42,6 +42,7 @@ class Worker {
     });
   }
 
-  stop() { this.child?.kill(); }
+  // Closing stdin lets the helper put the normal cursors back before it exits.
+  stop() { this.child?.stdin.end(); }
 }
 module.exports = { Worker };

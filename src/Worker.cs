@@ -39,6 +39,13 @@ namespace Deskhand {
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
     [DllImport("user32.dll")] static extern short VkKeyScan(char c);
+    [StructLayout(LayoutKind.Sequential)] struct ICONINFO { public bool icon; public int hx, hy; public IntPtr mask, color; }
+    [DllImport("user32.dll")] static extern bool GetIconInfo(IntPtr h, out ICONINFO i);
+    [DllImport("user32.dll")] static extern IntPtr CreateIconIndirect(ref ICONINFO i);
+    [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr h);
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr h);
+    [DllImport("user32.dll", SetLastError = true)] static extern bool SetSystemCursor(IntPtr h, uint id);
+    [DllImport("user32.dll")] static extern bool SystemParametersInfo(uint a, uint b, IntPtr c, uint d);
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int s);
 
     static readonly IntPtr PerMonitorV2 = new IntPtr(-4);
@@ -73,12 +80,14 @@ namespace Deskhand {
         res["id"] = id;
         stdout.WriteLine(Json.Serialize(res));
       }
+      Skin(false); // the app closed or crashed: give the user's own cursors back
     }
 
     static Dictionary<string, object> Handle(string op, Dictionary<string, object> r) {
       switch (op) {
         case "shot": return Shot(I(r, "width", 1280));
         case "cursor": { POINT p; GetCursorPos(out p); return D("x", p.X, "y", p.Y); }
+        case "skin": { object on; return D("ok", Skin(r.TryGetValue("on", out on) && on is bool && (bool)on)); }
         case "move": Glide(I(r, "x", 0), I(r, "y", 0)); return D("ok", true);
         case "click": Click(I(r, "x", 0), I(r, "y", 0), S(r, "button"), I(r, "count", 1)); return D("ok", true);
         case "drag": Drag(I(r, "x", 0), I(r, "y", 0), I(r, "x2", 0), I(r, "y2", 0)); return D("ok", true);
@@ -138,6 +147,38 @@ namespace Deskhand {
     }
     static INPUT U(char c, bool up) {
       var i = new INPUT { type = 1 }; i.u.k.scan = c; i.u.k.flags = 4u | (up ? 2u : 0u); return i;
+    }
+
+    // A Claude-orange pointer while Deskhand works. SPI_SETCURSORS reloads whatever cursors the user has chosen.
+    static bool Skin(bool on) {
+      if (!on) return SystemParametersInfo(0x57, 0, IntPtr.Zero, 0);
+      bool ok = true;
+      foreach (uint id in new uint[] { 32512, 32649 }) { // arrow, link hand
+        IntPtr c = ClaudeCursor();
+        if (c == IntPtr.Zero || !SetSystemCursor(c, id)) ok = false; // Windows owns c afterwards
+      }
+      return ok;
+    }
+    static IntPtr ClaudeCursor() {
+      int n = Math.Max(40, GetSystemMetrics(13) * 5 / 4); float k = n / 40f;
+      using (var b = new Bitmap(n, n, PixelFormat.Format32bppArgb)) {
+        using (var g = Graphics.FromImage(b))
+        using (var path = new GraphicsPath()) {
+          g.SmoothingMode = SmoothingMode.AntiAlias;
+          path.AddPolygon(new[] { new PointF(3*k, 3*k), new PointF(33*k, 15*k), new PointF(19*k, 20*k), new PointF(14*k, 34*k) });
+          using (var fill = new LinearGradientBrush(new PointF(0, 0), new PointF(28*k, 32*k), Color.FromArgb(244, 168, 132), Color.FromArgb(204, 88, 48)))
+          using (var edge = new Pen(Color.White, 3*k) { LineJoin = LineJoin.Round })
+          using (var rim = new Pen(Color.FromArgb(150, 84, 34, 16), 5*k) { LineJoin = LineJoin.Round }) {
+            g.DrawPath(rim, path); g.DrawPath(edge, path); g.FillPath(fill, path);
+          }
+        }
+        IntPtr icon = b.GetHicon(); ICONINFO i;
+        if (!GetIconInfo(icon, out i)) { DestroyIcon(icon); return IntPtr.Zero; }
+        i.icon = false; i.hx = i.hy = (int)(2*k);
+        IntPtr c = CreateIconIndirect(ref i);
+        DeleteObject(i.mask); DeleteObject(i.color); DestroyIcon(icon);
+        return c;
+      }
     }
 
     static void Glide(int x, int y) {

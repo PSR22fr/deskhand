@@ -18,7 +18,7 @@ const CONTROL = path.join(DATA, 'control.json');
 const settings = { model: 'sonnet', ask: 'risky', speak: true, voice: '', external: true };
 try { Object.assign(settings, JSON.parse(fs.readFileSync(SETTINGS, 'utf8'))); } catch {}
 
-let bar, overlay, tray, engine, brain, live, approval, hotkey = '', markTimer, working = false;
+let bar, overlay, tray, engine, brain, live, approval, hotkey = '', markTimer, working = false, skyTimer, fadeTimer, parked;
 const worker = new Worker();
 const ui = (type, data = {}) => { if (bar && !bar.isDestroyed()) bar.webContents.send('event', { type, ...data }); };
 
@@ -43,15 +43,31 @@ function windows() {
 function show() { bar.show(); bar.focus(); ui('opened'); }
 function hide() { stop(true); live.end(); ui('closed'); bar.hide(); overlay.hide(); }
 
+// While Deskhand works: its own cursor, a glow around the screen, and a trail that follows the mouse.
+function sky(on) {
+  if (on === !!skyTimer) return;
+  worker.call('skin', { on }).catch(() => {});
+  clearTimeout(fadeTimer); clearInterval(skyTimer); skyTimer = null;
+  overlay.webContents.send('event', { type: 'sky', on });
+  if (!on) { fadeTimer = setTimeout(() => overlay.hide(), 450); return; }
+  overlay.showInactive();
+  let was = '';
+  skyTimer = setInterval(() => {
+    const p = screen.getCursorScreenPoint(), b = overlay.getBounds(), now = p.x + ',' + p.y;
+    if (now !== was) { was = now; overlay.webContents.send('event', { type: 'cursor', x: p.x - b.x, y: p.y - b.y }); }
+  }, 16);
+}
 function setWorking(on) {
-  working = on; ui('working', { on });
+  working = on; sky(on);
+  if (!on && parked) { const b = bar.getBounds(); bar.setBounds({ ...b, x: parked.x, y: parked.bottom - b.height }); parked = null; }
+  ui('working', { on });
   if (on) globalShortcut.register('Escape', () => stop()); else globalShortcut.unregister('Escape');
 }
 function stop(quiet) {
   const was = working || !!approval || live.active;
   if (was) engine.stop();
   if (live.active) live.hush();
-  answer(false); brain.interrupt(); setWorking(false); overlay.hide();
+  answer(false); brain.interrupt(); setWorking(false);
   if (was && !quiet) ui('status', { text: live.active ? 'Stopped. Still listening' : 'Stopped' });
 }
 function answer(ok) { const a = approval; approval = null; if (a) { ui('approval', { text: null }); a(ok); } }
@@ -65,12 +81,19 @@ const host = {
     const r = screen.dipToScreenRect(bar, bar.getBounds());
     return [{ x: r.x, y: r.y, w: r.width, h: r.height }];
   },
+  // The bar covers the spot, so slide it to the other end of the screen until the work is done.
+  dodge: async () => {
+    const b = bar.getBounds(), wa = screen.getPrimaryDisplay().workArea, low = b.y + b.height / 2 > wa.y + wa.height / 2;
+    if (!parked) parked = { x: b.x, bottom: b.y + b.height };
+    bar.setBounds({ ...b, y: low ? wa.y + 16 : wa.y + wa.height - b.height - 16 });
+    await new Promise(r => setTimeout(r, 80));
+  },
   // If our bar has focus, typing would land in it. Hiding it hands focus back to the last app.
   yieldFocus: async () => { if (bar.isFocused()) { bar.hide(); bar.showInactive(); await new Promise(r => setTimeout(r, 120)); } },
   mark: (x, y, label, hold) => {
     const p = screen.screenToDipPoint({ x, y }), b = overlay.getBounds();
-    overlay.showInactive(); overlay.webContents.send('event', { type: 'mark', x: p.x - b.x, y: p.y - b.y, label, hold });
-    clearTimeout(markTimer); markTimer = setTimeout(() => overlay.hide(), hold ? 7000 : 1800);
+    clearTimeout(fadeTimer); overlay.showInactive(); overlay.webContents.send('event', { type: 'mark', x: p.x - b.x, y: p.y - b.y, label, hold });
+    clearTimeout(markTimer); markTimer = setTimeout(() => { overlay.webContents.send('event', { type: 'unmark' }); if (!working) overlay.hide(); }, hold ? 7000 : 1800);
   },
   open,
   beforeKey: k => { if (/esc/i.test(k)) globalShortcut.unregister('Escape'); },

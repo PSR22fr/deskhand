@@ -1,9 +1,15 @@
-:root { --card:#1f2a26; --raise:#2b3833; --line:#3d4d46; --text:#eef1e8; --dim:#a9b7ae; --mark:#ffb43a; --ink:#1f1a0c; }
+:root { --raise:#ffffffa8; --line:#e3b39c; --text:#2b1a12; --dim:#74503f; --mark:#b04a28; --ink:#fff; }
 * { box-sizing:border-box; margin:0; }
 [hidden] { display:none !important; }
 html,body { background:transparent; overflow:hidden; }
 body { font:15px/1.45 "Segoe UI Variable Text","Segoe UI",sans-serif; color:var(--text); padding:8px; }
-#card { background:var(--card); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+#card { position:relative; border:1px solid #fff; border-radius:22px; overflow:hidden; background:linear-gradient(175deg,#f3b799,#fadfd0 55%,#faf9f5); }
+#card::before { content:""; position:absolute; inset:0 -60%; pointer-events:none; opacity:.85;
+  background:radial-gradient(70px 20px at 14% 88%,#fff,#fff0),radial-gradient(110px 26px at 32% 104%,#fff,#fff0),radial-gradient(80px 18px at 51% 12%,#ffffffd0,#fff0),radial-gradient(120px 28px at 68% 100%,#fff,#fff0),radial-gradient(70px 18px at 84% 30%,#ffffffc0,#fff0); }
+#card.working::before { animation:drift 9s ease-in-out infinite alternate; }
+#card > * { position:relative; }
+@keyframes drift { from { transform:translateX(-9%); } to { transform:translateX(9%); } }
+@media (prefers-reduced-motion:reduce) { #card.working::before { animation:none; } }
 #row { display:flex; align-items:center; gap:4px; padding:8px; -webkit-app-region:drag; }
 #row > * { -webkit-app-region:no-drag; }
 button,select,input { font:inherit; color:inherit; }
@@ -12,13 +18,13 @@ button:hover { background:var(--raise); }
 :focus-visible { outline:2px solid var(--mark); outline-offset:-2px; }
 #mic,#gear,#hide { width:40px; padding:0; display:grid; place-items:center; flex:none; color:var(--dim); }
 svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
-#mic[aria-pressed=true] { background:var(--mark); color:var(--ink); box-shadow:0 0 0 calc(var(--level,0)*5px) #ffb43a55; }
+#mic[aria-pressed=true] { background:var(--mark); color:var(--ink); box-shadow:0 0 0 calc(var(--level,0)*5px) #b04a2855; }
 #text { flex:1; min-width:0; height:40px; background:transparent; border:0; padding:0 8px; outline:0; user-select:text; }
 #text::placeholder { color:var(--dim); opacity:1; }
 #stop,#yes { background:var(--mark); color:var(--ink); font-weight:600; }
-#stop:hover,#yes:hover { background:#ffc764; }
+#stop:hover,#yes:hover { background:#923b1e; }
 #reply { padding:14px 18px 6px; max-height:220px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; }
-#reply.error { color:#ffb3a1; }
+#reply.error { color:#9c1f1f; }
 #approval { padding:14px 18px; background:var(--raise); border-bottom:1px solid var(--line); }
 #approval p { max-height:150px; overflow:auto; overflow-wrap:anywhere; white-space:pre-wrap; margin-bottom:10px; }
 #approval div { display:flex; justify-content:flex-end; gap:8px; }
@@ -29,5 +35,5 @@ svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.8;
 select { background:var(--raise); border:1px solid var(--line); border-radius:8px; height:34px; width:250px; padding:0 8px; }
 input[type=checkbox] { width:20px; height:20px; accent-color:var(--mark); }
 #live { padding:0 12px; color:var(--dim); font-weight:600; flex:none; }
-#live[aria-pressed=true] { background:#ff6f61; color:#2a0d09; }
-#livenote { padding:8px 18px 0; font-size:13px; color:#ffb3a1; }
+#live[aria-pressed=true] { background:#c22f3d; color:#fff; }
+#livenote { padding:8px 18px 0; font-size:13px; color:#9c1f1f; }

@@ -21,7 +21,7 @@ function quiet() { speechSynthesis.cancel(); speaking = false; }
 desk.on(m => {
   if (m.type === 'opened') $('text').focus();
   if (m.type === 'closed') { micOff(); liveOff(); quiet(); }
-  if (m.type === 'working') { working = m.on; $('stop').hidden = !m.on; if (m.on) { said = ''; reply(''); } else { quiet(); setTimeout(() => { if (!working) idle(); }, 2500); } }
+  if (m.type === 'working') { working = m.on; $('card').classList.toggle('working', m.on); $('stop').hidden = !m.on; if (m.on) { said = ''; reply(''); } else { quiet(); setTimeout(() => { if (!working) idle(); }, 2500); } }
   if (m.type === 'live') onLive(m);
   if (m.type === 'audio') play(m.pcm);
   if (m.type === 'hush') hushAudio();

@@ -6,7 +6,7 @@ const ACTIONS = new Set(['click', 'type', 'key', 'scroll', 'drag', 'open', 'focu
 const TAKEOVER_PX = 14, TAKEOVER_WINDOW = 15000, STOP_HOLD = 30000;
 
 class Engine {
-  /** host: { ask(text), status(text), mark(x,y,label), ownRects(), yieldFocus(), open(target), mode(), beforeKey(keys), afterKey() } */
+  /** host: { ask(text), status(text), mark(x,y,label), ownRects(), dodge(), yieldFocus(), open(target), mode(), beforeKey(keys), afterKey() } */
   constructor(worker, host) {
     this.w = worker; this.host = host; this.queue = Promise.resolve();
     this.scale = null; this.last = null; this.stoppedUntil = 0; this.epoch = 0;
@@ -75,8 +75,9 @@ class Engine {
     await this.host.yieldFocus();
     const pt = 'x' in a ? this.px(a.x, a.y) : null;
     const end = 'x2' in a ? this.px(a.x2, a.y2) : null;
-    for (const p of [pt, end]) if (p && this.host.ownRects().some(r => p[0] >= r.x && p[0] <= r.x + r.w && p[1] >= r.y && p[1] <= r.y + r.h))
-      throw new Error("That spot is under Deskhand's own bar. Ask the user to move the bar.");
+    const covered = () => [pt, end].some(p => p && this.host.ownRects().some(r => p[0] >= r.x && p[0] <= r.x + r.w && p[1] >= r.y && p[1] <= r.y + r.h));
+    if (covered()) { await this.host.dodge(); if (covered())
+      throw new Error("That spot is under Deskhand's own bar. Ask the user to move the bar."); }
 
     const inspect = async () => ({
       active: await this.w.call('active'),
