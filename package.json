@@ -7,7 +7,7 @@
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node --test test/policy.test.js",
+    "test": "node --test test/policy.test.js test/approval.test.js",
     "test:live": "electron test/live.js",
     "test:gemini": "electron test/live-mode.js"
   },

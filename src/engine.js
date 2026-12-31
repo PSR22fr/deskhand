@@ -93,9 +93,11 @@ class Engine {
       if (!ok) throw new Error('The user said no to this action. Do not try it another way.');
       this.last = null; // they just used the mouse to answer
       await this.host.yieldFocus();
+      // Answering can leave another window in front, so go back to the one the question was about.
+      if ((await this.w.call('active')).hwnd !== ctx.active.hwnd) await this.w.call('raise', { hwnd: ctx.active.hwnd });
       // The screen may have changed while the question was up. Only do what was approved.
       const now = await inspect();
-      if (now.active.pid !== ctx.active.pid || now.active.title !== ctx.active.title || now.target?.name !== ctx.target?.name)
+      if (now.active.hwnd !== ctx.active.hwnd || now.active.pid !== ctx.active.pid || now.active.title !== ctx.active.title || now.target?.name !== ctx.target?.name)
         throw new Error('The screen changed while waiting for approval, so nothing was done. Look again.');
     }
 

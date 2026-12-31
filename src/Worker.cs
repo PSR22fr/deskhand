@@ -97,6 +97,7 @@ namespace Deskhand {
         case "active": return Describe(GetForegroundWindow());
         case "windows": return D("windows", Windows());
         case "focus": return Focus(S(r, "title"));
+        case "raise": return Raise(new IntPtr(I(r, "hwnd", 0)));
         case "at": return Timed(delegate { return At(I(r, "x", 0), I(r, "y", 0)); }, 900);
         case "focused": return Timed(delegate { return Info(AutomationElement.FocusedElement); }, 900);
         case "elements": return Timed(Elements, 2500);
@@ -239,7 +240,7 @@ namespace Deskhand {
       var sb = new StringBuilder(400); GetWindowText(h, sb, 400);
       RECT r; GetWindowRect(h, out r); uint pid; GetWindowThreadProcessId(h, out pid);
       string name = ""; try { name = Process.GetProcessById((int)pid).ProcessName; } catch { }
-      return D("title", sb.ToString(), "process", name, "pid", (int)pid, "minimized", IsIconic(h),
+      return D("title", sb.ToString(), "process", name, "pid", (int)pid, "hwnd", h.ToInt32(), "minimized", IsIconic(h),
                "x", r.L, "y", r.T, "w", r.R - r.L, "h", r.B - r.T);
     }
     static List<IntPtr> Handles() {
@@ -259,13 +260,17 @@ namespace Deskhand {
       foreach (var h in Handles()) {
         var d = Describe(h);
         if (((string)d["title"] + " " + d["process"]).IndexOf(title, StringComparison.OrdinalIgnoreCase) < 0) continue;
-        if (IsIconic(h)) ShowWindow(h, 9);
-        // Windows only lets a process that just sent input change the foreground window.
-        Send(K(0x12, false), K(0x12, true));
-        SetForegroundWindow(h); Thread.Sleep(200);
-        return Describe(GetForegroundWindow());
+        return Raise(h);
       }
       throw new Exception("no open window matches \"" + title + "\"");
+    }
+
+    static Dictionary<string, object> Raise(IntPtr h) {
+      if (IsIconic(h)) ShowWindow(h, 9);
+      // Windows only lets a process that just sent input change the foreground window.
+      Send(K(0x12, false), K(0x12, true));
+      SetForegroundWindow(h); Thread.Sleep(200);
+      return Describe(GetForegroundWindow());
     }
 
     static string Kind(AutomationElement e) { return e.Current.ControlType.ProgrammaticName.Replace("ControlType.", ""); }
