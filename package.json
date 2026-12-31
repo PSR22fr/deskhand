@@ -1,0 +1,14 @@
+{
+  "name": "deskhand",
+  "productName": "Deskhand",
+  "version": "0.1.0",
+  "description": "Talk to your Windows PC and let Claude work the mouse and keyboard.",
+  "license": "MIT",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/policy.test.js",
+    "test:live": "electron test/live.js"
+  },
+  "devDependencies": { "electron": "45.7.0" }
+}

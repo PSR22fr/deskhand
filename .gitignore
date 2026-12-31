@@ -1,0 +1,5 @@
+node_modules/
+*.log
+.env
+settings.json
+control.json
