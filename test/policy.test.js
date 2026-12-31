@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { check } = require('../src/policy');
+const { toPixels, toModel } = require('../src/live');
 const page = { title: 'News - Chrome', process: 'chrome' };
 
 test('ordinary clicks and typing run', () => {
@@ -27,4 +28,8 @@ test('Enter in a chat asks', () => {
 test('the model can raise risk, and "all" asks every time', () => {
   assert.ok(check('click', { risky: true, why: 'Go' }, { active: page, target: {} }).ask);
   assert.ok(check('click', {}, { active: page, target: { name: 'Next' } }, 'all').ask);
+});
+test('live positions convert both ways', () => {
+  assert.deepEqual(toPixels({ x: 500, y: 1000, why: 'a' }, [1280, 720]), { x: 640, y: 719, why: 'a' });
+  assert.equal(toModel('Button "A 1,2" 640,360\nEdit "b" 128,72 (disabled)', [1280, 720]), 'Button "A 1,2" 500,500\nEdit "b" 100,100 (disabled)');
 });

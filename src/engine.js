@@ -1,5 +1,6 @@
 // Runs tool calls one at a time: checks for Stop and takeover, asks when needed, acts, returns a screenshot.
 const { check } = require('./policy');
+const tools = require('./tools');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const ACTIONS = new Set(['click', 'type', 'key', 'scroll', 'drag', 'open', 'focus']);
 const TAKEOVER_PX = 14, TAKEOVER_WINDOW = 15000, STOP_HOLD = 30000;
@@ -11,6 +12,7 @@ class Engine {
     this.scale = null; this.last = null; this.stoppedUntil = 0; this.epoch = 0;
   }
   stop() { this.epoch++; this.stoppedUntil = Date.now() + STOP_HOLD; this.last = null; }
+  cancel() { this.epoch++; } // drop what's queued, but allow new requests straight away
   resume() { this.stoppedUntil = 0; this.last = null; }
 
   run(tool, args = {}) {
@@ -20,8 +22,9 @@ class Engine {
     return p;
   }
   alive(epoch) {
-    if (epoch !== this.epoch || Date.now() < this.stoppedUntil)
+    if (Date.now() < this.stoppedUntil)
       throw new Error('The user pressed Stop. Do not continue or retry. Wait for a new request.');
+    if (epoch !== this.epoch) throw new Error('Cancelled. The user pressed Stop or asked for something else.');
   }
 
   async shot() {
@@ -66,6 +69,8 @@ class Engine {
     }
     if (!ACTIONS.has(tool)) throw new Error('Unknown tool ' + tool);
 
+    const missing = tools.find(t => t.name === tool).inputSchema.required.filter(k => a[k] === undefined && k !== 'why');
+    if (missing.length) throw new Error(`Nothing was done. Missing: ${missing.join(', ')}.`);
     await this.checkTakeover();
     await this.host.yieldFocus();
     const pt = 'x' in a ? this.px(a.x, a.y) : null;

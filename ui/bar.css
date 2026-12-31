@@ -28,3 +28,6 @@ svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.8;
 #settings p { color:var(--dim); font-size:13px; }
 select { background:var(--raise); border:1px solid var(--line); border-radius:8px; height:34px; width:250px; padding:0 8px; }
 input[type=checkbox] { width:20px; height:20px; accent-color:var(--mark); }
+#live { padding:0 12px; color:var(--dim); font-weight:600; flex:none; }
+#live[aria-pressed=true] { background:#ff6f61; color:#2a0d09; }
+#livenote { padding:8px 18px 0; font-size:13px; color:#ffb3a1; }

@@ -8,7 +8,8 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test test/policy.test.js",
-    "test:live": "electron test/live.js"
+    "test:live": "electron test/live.js",
+    "test:gemini": "electron test/live-mode.js"
   },
   "devDependencies": { "electron": "45.7.0" }
 }

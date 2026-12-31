@@ -5,7 +5,7 @@ new ResizeObserver(() => desk.send('height', $('card').offsetHeight + 16)).obser
 
 function reply(text, error) { $('reply').hidden = !text; $('reply').textContent = text || ''; $('reply').classList.toggle('error', !!error); }
 function hint(text) { $('text').placeholder = text; }
-function idle() { hint(live ? 'Listening' : 'What should I do?'); }
+function idle() { hint(live || talking ? 'Listening' : 'What should I do?'); }
 
 function speak(text) {
   speechSynthesis.cancel();
@@ -20,13 +20,19 @@ function quiet() { speechSynthesis.cancel(); speaking = false; }
 
 desk.on(m => {
   if (m.type === 'opened') $('text').focus();
-  if (m.type === 'closed') { micOff(); quiet(); }
+  if (m.type === 'closed') { micOff(); liveOff(); quiet(); }
   if (m.type === 'working') { working = m.on; $('stop').hidden = !m.on; if (m.on) { said = ''; reply(''); } else { quiet(); setTimeout(() => { if (!working) idle(); }, 2500); } }
+  if (m.type === 'live') onLive(m);
+  if (m.type === 'audio') play(m.pcm);
+  if (m.type === 'hush') hushAudio();
+  if (m.type === 'heard') { if (!hearing) { hearing = true; line = ''; } line += m.text; hint(line.trim()); }
+  if (m.type === 'said') { if (hearing || turnOver) { hearing = turnOver = false; line = ''; } line += m.text; reply(line.trim()); }
+  if (m.type === 'turn') turnOver = true;
   if (m.type === 'status') hint(m.text);
   if (m.type === 'say') { said = m.text; reply(m.text); }
   if (m.type === 'done') { const t = m.text || said || 'Done.'; reply(t); speak(t); }
   if (m.type === 'error') reply(m.text, true);
-  if (m.type === 'approval') { $('approval').hidden = !m.text; $('question').textContent = m.text || ''; if (m.text) speak('Is this okay?'); }
+  if (m.type === 'approval') { $('approval').hidden = !m.text; $('question').textContent = m.text || ''; if (m.text && !talking) speak('Is this okay?'); }
 });
 
 function submit(text) { quiet(); desk.send('request', text); }
@@ -86,6 +92,40 @@ function micOff() {
   $('mic').setAttribute('aria-pressed', 'false'); $('mic').style.removeProperty('--level'); idle();
 }
 $('mic').onclick = () => live ? micOff() : micOn();
+
+// Live mode: raw mic audio out, model audio in.
+let talking = false, liveMic, inCtx, outCtx, playAt = 0, playing = new Set(), line = '', hearing = false, turnOver = true;
+async function liveOn() {
+  micOff(); quiet(); reply('');
+  try { liveMic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+  catch { reply('No microphone. Check Windows Settings, Privacy, Microphone.', true); return; }
+  talking = true; $('live').setAttribute('aria-pressed', 'true'); $('mic').hidden = true; hint('Connecting');
+  outCtx = new AudioContext({ sampleRate: 24000 }); inCtx = new AudioContext({ sampleRate: 16000 });
+  const tap = inCtx.createScriptProcessor(1024, 1, 1), mute = inCtx.createGain(); mute.gain.value = 0;
+  tap.onaudioprocess = e => desk.send('pcm', new Uint8Array(Int16Array.from(e.inputBuffer.getChannelData(0), v => Math.max(-1, Math.min(1, v)) * 32767).buffer));
+  inCtx.createMediaStreamSource(liveMic).connect(tap); tap.connect(mute); mute.connect(inCtx.destination);
+  desk.send('live', true);
+}
+function liveOff() {
+  if (!talking) return; talking = false; desk.send('live', false);
+  hushAudio(); liveMic.getTracks().forEach(t => t.stop()); inCtx.close(); outCtx.close();
+  $('live').setAttribute('aria-pressed', 'false'); $('livenote').hidden = true; $('mic').hidden = false; idle();
+}
+function onLive(m) {
+  if (m.state === 'live') { $('livenote').hidden = false; hint('Listening'); }
+  if (m.state === 'connecting') hint('Connecting');
+  if (m.state === 'off') { liveOff(); if (m.reason) reply(m.reason, !m.fine); }
+}
+function play(bytes) {
+  if (!talking) return;
+  const pcm = new Int16Array(bytes.slice().buffer), b = outCtx.createBuffer(1, pcm.length, 24000), d = b.getChannelData(0);
+  for (let i = 0; i < pcm.length; i++) d[i] = pcm[i] / 32768;
+  const s = outCtx.createBufferSource(); s.buffer = b; s.connect(outCtx.destination);
+  playAt = Math.max(playAt, outCtx.currentTime + 0.04); s.start(playAt); playAt += b.duration;
+  playing.add(s); s.onended = () => playing.delete(s);
+}
+function hushAudio() { for (const s of playing) s.stop(); playing.clear(); playAt = 0; }
+$('live').onclick = () => talking ? liveOff() : liveOn();
 
 desk.init().then(i => {
   settings = i.settings;

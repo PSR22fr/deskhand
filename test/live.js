@@ -30,6 +30,7 @@ app.whenReady().then(async () => {
     const t0 = Date.now(); const l = await e.run('look'); ok('look', l[1].data.length > 10000, `${Date.now() - t0} ms`);
     await e.run('click', { ...await at('a'), why: 'Add one' }); ok('click', await js('n.textContent') === '1');
     await e.run('click', { ...await at('i'), why: 'Name box' }); await e.run('type', { text: 'Zoë नमस्ते' }); ok('type unicode', await js('i.value') === 'Zoë नमस्ते', await js('i.value'));
+    ok('garbled click refused', /Missing: x/.test(await err(e.run('click', { y: 100, count: 230 }))));
     const els = (await e.run('elements'))[0].text; ok('elements', /Add one/.test(els));
     await e.run('click', { ...await at('p'), why: 'Password box' }); const pw = await err(e.run('type', { text: 'hunter2' })); ok('password refused', /password/.test(pw) && await js('p.value') === '', pw);
     win.focus(); const no = await err(e.run('click', { ...await at('x'), why: 'Clean up' })); ok('delete asks, No blocks it', asked.length === 1 && await js('s.textContent') === 'safe', asked[0] + ' / ' + no);

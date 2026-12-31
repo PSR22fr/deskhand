@@ -4,6 +4,7 @@ const path = require('path');
 const { Worker } = require('./worker');
 const { Engine } = require('./engine');
 const { Brain } = require('./brain');
+const { Live } = require('./live');
 const { serve } = require('./server');
 const { open } = require('./opener');
 
@@ -17,7 +18,7 @@ const CONTROL = path.join(DATA, 'control.json');
 const settings = { model: 'sonnet', ask: 'risky', speak: true, voice: '', external: true };
 try { Object.assign(settings, JSON.parse(fs.readFileSync(SETTINGS, 'utf8'))); } catch {}
 
-let bar, overlay, tray, engine, brain, approval, hotkey = '', markTimer, working = false;
+let bar, overlay, tray, engine, brain, live, approval, hotkey = '', markTimer, working = false;
 const worker = new Worker();
 const ui = (type, data = {}) => { if (bar && !bar.isDestroyed()) bar.webContents.send('event', { type, ...data }); };
 
@@ -40,17 +41,18 @@ function windows() {
 }
 
 function show() { bar.show(); bar.focus(); ui('opened'); }
-function hide() { stop(true); ui('closed'); bar.hide(); overlay.hide(); }
+function hide() { stop(true); live.end(); ui('closed'); bar.hide(); overlay.hide(); }
 
 function setWorking(on) {
   working = on; ui('working', { on });
   if (on) globalShortcut.register('Escape', () => stop()); else globalShortcut.unregister('Escape');
 }
 function stop(quiet) {
-  const was = working || !!approval;
+  const was = working || !!approval || live.active;
   if (was) engine.stop();
+  if (live.active) live.hush();
   answer(false); brain.interrupt(); setWorking(false); overlay.hide();
-  if (was && !quiet) ui('status', { text: 'Stopped' });
+  if (was && !quiet) ui('status', { text: live.active ? 'Stopped. Still listening' : 'Stopped' });
 }
 function answer(ok) { const a = approval; approval = null; if (a) { ui('approval', { text: null }); a(ok); } }
 
@@ -84,12 +86,13 @@ async function onCall(tool, args, source) {
     clearTimeout(extTimer);
   }
   try { return await engine.run(tool, args); }
-  finally { if (source !== 'brain') extTimer = setTimeout(() => { if (!brain.busy) { setWorking(false); ui('status', { text: 'Claude Code is done' }); } }, 20000); }
+  finally { if (source !== 'brain') extTimer = setTimeout(() => { if (!brain.busy && !live.calls?.size) { setWorking(false); ui('status', { text: 'Claude Code is done' }); } }, 20000); }
 }
 
 function request(text) {
   text = String(text || '').trim().slice(0, 8000); if (!text) return;
   if (/^(stop|cancel|never ?mind)[.!]?$/i.test(text)) return stop();
+  if (live.active) return live.text(text);
   if (brain.busy) { ui('status', { text: 'Still working. Say or press Stop first.' }); return; }
   clearTimeout(extTimer); engine.resume(); setWorking(true); ui('status', { text: 'Thinking' });
   try { brain.ask(text); } catch (e) { setWorking(false); ui('error', { text: e.message }); }
@@ -110,7 +113,7 @@ async function transcribe(bytes) {
 
 app.on('second-instance', show);
 app.on('window-all-closed', () => {});
-app.on('will-quit', () => { globalShortcut.unregisterAll(); worker.stop(); brain?.reset(); try { fs.unlinkSync(CONTROL); } catch {} });
+app.on('will-quit', () => { globalShortcut.unregisterAll(); live?.end(); worker.stop(); brain?.reset(); try { fs.unlinkSync(CONTROL); } catch {} });
 app.on('before-quit', () => { app.quitting = true; });
 
 app.whenReady().then(async () => {
@@ -122,6 +125,18 @@ app.whenReady().then(async () => {
   brain.on('text', text => ui('say', { text }));
   brain.on('done', text => { setWorking(false); ui('done', { text }); });
   brain.on('fail', text => { setWorking(false); ui('error', { text }); });
+
+  // The mic and screen pause while a question is up, so only a click can answer it.
+  live = new Live({ engine, key: () => process.env.GEMINI_API_KEY, paused: () => !!approval });
+  live.on('state', (state, reason, fine) => { if (state === 'off' && !brain.busy) setWorking(false); ui('live', { state, reason, fine }); });
+  live.on('working', on => { if (on !== working && !brain.busy) setWorking(on); });
+  live.on('audio', pcm => ui('audio', { pcm }));
+  live.on('interrupted', () => ui('hush'));
+  live.on('said', text => ui('said', { text }));
+  live.on('heard', text => ui('heard', { text }));
+  live.on('turn', () => ui('turn'));
+  ipcMain.on('live', (e, on) => { if (!on) return live.end(); stop(true); engine.resume(); try { live.start(); } catch (x) { ui('live', { state: 'off', reason: x.message }); } });
+  ipcMain.on('pcm', (e, pcm) => { if (live.active) live.audio(pcm); });
 
   ipcMain.handle('init', () => ({ settings, hotkey, voice: !!process.env.GROQ_API_KEY }));
   ipcMain.handle('transcribe', (e, bytes) => transcribe(bytes));
@@ -152,4 +167,4 @@ app.whenReady().then(async () => {
   bar.webContents.once('did-finish-load', () => { if (!process.argv.includes('--hidden')) show(); });
 }).catch(e => { console.error(e); app.exit(1); });
 
-module.exports = { get bar() { return bar; }, get overlay() { return overlay; }, get engine() { return engine; }, worker, request, answer, stop, transcribe };
+module.exports = { get bar() { return bar; }, get overlay() { return overlay; }, get engine() { return engine; }, get live() { return live; }, worker, request, answer, stop, transcribe };

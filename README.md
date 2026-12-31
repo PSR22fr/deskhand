@@ -21,6 +21,16 @@ npm start
 
 For voice, set `GROQ_API_KEY` to a key from [Groq](https://console.groq.com/keys). Typing works without it. Replies use the voices built into Windows.
 
+## Live mode
+
+![Live mode](docs/live.png)
+
+Press **Live** for a real back-and-forth conversation. Your voice streams the whole time, the screen is sent about once a second, and you can interrupt or change the task while it works. Claude can't take live audio and video, so this mode runs on Google's Gemini Live (`gemini-4-live`) instead.
+
+Set `GEMINI_API_KEY` to a key from [Google AI Studio](https://aistudio.google.com/api-keys). There is a free tier, and **Google says it uses free-tier content to improve its products**. With a paid key, Live mode costs money for as long as it's on. It ends when you press Live again, hide the bar, or stay quiet for 5 minutes.
+
+Use headphones if it reacts to its own voice or to a video that's playing.
+
 ## Let Claude Code control the PC
 
 ```
@@ -44,15 +54,16 @@ The app enforces these checks, not the prompt. They work from button names and w
 
 - Screenshots of your main screen and your requests go to Anthropic while Claude is working.
 - With the mic on, clips of speech go to Groq to become text.
+- In Live mode, your mic and main screen stream to Google the whole time it's on, except while an approval question is showing.
 - The control server listens only on this PC and needs a random token that changes at every start.
 
 ## Limits
 
-- Claude sees a new screenshot after each action, not live video, so it can't react to fast-moving things.
+- Claude sees a new screenshot after each action, and Live mode sees about one frame a second, so neither can react to fast-moving things.
 - Main screen only. It can't control windows running as administrator.
 
 ## Tests
 
-`npm test` checks the approval rules. `npm run test:live` moves your real mouse in a small test window and sends Claude one request.
+`npm test` checks the approval rules. `npm run test:live` moves your real mouse in a small test window and sends Claude one request. `npm run test:gemini` does the same for Live mode with recorded speech (see the top of `test/live-mode.js`).
 
 MIT license.
